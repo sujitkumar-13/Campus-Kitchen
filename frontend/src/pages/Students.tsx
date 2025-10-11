@@ -1,24 +1,51 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Search, Users } from "lucide-react";
-import { studentTeams } from "@/data/initialData";
 
 export default function Students() {
-  const allStudents = studentTeams.flat();
-  const [students, setStudents] = useState(
-    allStudents.map((name, index) => ({
-      id: index + 1,
-      name,
-      active: true,
-      team: Math.floor(index / 4) + 1
-    }))
-  );
+  const [students, setStudents] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
 
-  const toggleStatus = (id: number) => {
+  useEffect(() => {
+    let mounted = true;
+
+    (async () => {
+      try {
+        const base = import.meta.env.VITE_API_URL ?? '';
+        const res = await fetch(`${base}/api/initialData`);
+        if (!res.ok) throw new Error('No data');
+        const data = await res.json();
+        if (!mounted) return;
+
+        const savedStudents = data.savedStudents ?? [];
+        const teams = data.teams ?? [];
+
+        // Map students with team number
+        const allStudents = savedStudents.map((student: any) => {
+          const teamIndex = teams.findIndex((team: any) =>
+            team.members.some((m: any) => m._id === student._id)
+          );
+          return {
+            id: student._id,
+            name: student.name,
+            active: student.status === "Active",
+            team: teamIndex >= 0 ? teamIndex + 1 : 0
+          };
+        });
+
+        setStudents(allStudents);
+      } catch (err) {
+        console.warn('Could not load students from backend', err);
+      }
+    })();
+
+    return () => { mounted = false; };
+  }, []);
+
+  // Toggle student active status
+  const toggleStatus = (id: string) => {
     setStudents(prev =>
       prev.map(student =>
         student.id === id ? { ...student, active: !student.active } : student
@@ -40,6 +67,7 @@ export default function Students() {
         <p className="text-muted-foreground mt-2">Manage student status and information</p>
       </div>
 
+      {/* Quick Stats */}
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
           <CardHeader className="pb-3">
@@ -67,6 +95,7 @@ export default function Students() {
         </Card>
       </div>
 
+      {/* Student List */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center">
@@ -101,10 +130,6 @@ export default function Students() {
                   <Badge variant={student.active ? "secondary" : "destructive"}>
                     {student.active ? "Active" : "Inactive"}
                   </Badge>
-                  <Switch
-                    checked={student.active}
-                    onCheckedChange={() => toggleStatus(student.id)}
-                  />
                 </div>
               </div>
             ))}
